@@ -153,4 +153,24 @@ export interface AppState {
   connections: BankConnection[];
   /** false = ainda não respondeu "Como você recebe?" (CLT ou PJ). Estados antigos não têm o campo e não perguntam. */
   onboarded?: boolean;
+  /** Meses já fechados (previsto x realizado), do mais antigo ao mais recente. */
+  closedMonths?: ClosedMonth[];
+}
+
+/** Fechamento de um mês: saldos reais informados e o que estava previsto. */
+export interface ClosedMonth {
+  month: MonthKey;
+  closedAt: string;
+  previsto: { saldoConta: number; investimentos: Record<string, number>; caixaPJ?: number };
+  realizado: { saldoConta: number; investimentos: Record<string, number>; caixaPJ?: number };
+  /** Nomes dos investimentos no fechamento (para o histórico, mesmo que sejam renomeados depois). */
+  nomes: Record<string, string>;
+  /** Como estava antes de fechar, para reabrir. */
+  antes: {
+    openingBalance: number;
+    investimentos: Record<string, number>;
+    caixaPJ: number;
+    /** Valores preenchidos com a Base no novo último mês (linha → mês), apagados ao reabrir. */
+    preenchidos: { lineId: string; month: MonthKey; company?: boolean }[];
+  };
 }

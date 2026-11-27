@@ -418,3 +418,52 @@ describe("resgate do investimento ao pagar contas", () => {
     expect([nov.resgatado, nov.saldoEmConta]).toEqual([0, -800]);
   });
 });
+
+describe("fechar mês", () => {
+  const now = new Date(2026, 10, 27);
+  const base = async () => (await import("../src/lib/seed")).demoState(now);
+
+  it("avança o fluxo e parte dos saldos reais informados", async () => {
+    const { closeMonth, projectedClosing } = await import("../src/lib/closeMonth");
+    const st = await base();
+    const prev = projectedClosing(st);
+    const [cdb, tesouro] = st.investments;
+    const closed = closeMonth(st, { saldoConta: 6200, investimentos: { [cdb.id]: 6900, [tesouro.id]: 3010 } }, now);
+    expect(closed.settings.startMonth).toBe("2026-12");
+    expect(closed.settings.openingBalance).toBe(6200);
+    expect(closed.investments.map((i) => i.balance)).toEqual([6900, 3010]);
+    expect(closed.closedMonths).toHaveLength(1);
+    expect(closed.closedMonths![0]).toMatchObject({
+      month: "2026-11",
+      previsto: { saldoConta: prev.saldoConta },
+      realizado: { saldoConta: 6200, investimentos: { [cdb.id]: 6900 } },
+    });
+    // O horizonte continua com 12 meses: o novo último mês recebe a Base das linhas.
+    const aluguel = closed.lines.find((l) => l.name === "Aluguel + condomínio")!;
+    expect(aluguel.values["2027-11"]).toBe(-1800);
+  });
+
+  it("fechar com os valores previstos não muda os meses seguintes", async () => {
+    const { closeMonth, projectedClosing } = await import("../src/lib/closeMonth");
+    const { snapshot } = await import("../src/lib/analytics");
+    const st = await base();
+    const prev = projectedClosing(st);
+    const before = snapshot(st, now).flow;
+    const after = snapshot(closeMonth(st, { saldoConta: prev.saldoConta, investimentos: prev.investimentos }, now), now).flow;
+    expect(after[0].month).toBe("2026-12");
+    expect(after[0].saldoInicial).toBeCloseTo(before[1].saldoInicial);
+    expect(after[0].totalInvestido).toBeCloseTo(before[1].totalInvestido);
+    expect(after[3].saldoFinal).toBeCloseTo(before[4].saldoFinal);
+  });
+
+  it("reabrir volta exatamente ao estado anterior", async () => {
+    const { closeMonth, reopenLastMonth } = await import("../src/lib/closeMonth");
+    const st = await base();
+    const closed = closeMonth(st, { saldoConta: 100, investimentos: {} }, now);
+    const reopened = reopenLastMonth(closed);
+    expect(reopened.settings).toEqual(st.settings);
+    expect(reopened.investments).toEqual(st.investments);
+    expect(reopened.lines).toEqual(st.lines);
+    expect(reopened.closedMonths).toEqual([]);
+  });
+});

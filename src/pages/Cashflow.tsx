@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CloseMonth } from "../components/CloseMonth";
 import { MonthPicker, num, useFlowGrid, type SectionMeta } from "../components/FlowGrid";
 import { PageHead } from "../components/ui";
 import type { Snapshot } from "../lib/analytics";
@@ -221,6 +222,8 @@ export default function Cashflow({ snap }: { snap: Snapshot }) {
       )}
 
       {!mobile && settingsBlock}
+
+      <CloseMonth />
 
       {mobile && <MonthPicker months={months} value={month} onChange={setMonth} table={table} onTable={setTable} />}
 

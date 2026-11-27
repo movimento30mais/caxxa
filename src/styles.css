@@ -208,6 +208,12 @@ tr:hover .line-actions, .line-actions:focus-within { opacity: 1; }
 .m-sync { margin-left: auto; white-space: nowrap; }
 .sync-wait { color: var(--muted); }
 
+/* Fechamento do mês */
+.close-month.due { border-color: var(--warn); background: var(--warn-bg); }
+.close-field input { font-weight: 600; }
+.close-history { margin-top: 10px; }
+.close-history summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+
 /* Despesa paga (em Contas a pagar) */
 .cell-paid { display: inline-block; padding: 3px 5px; color: var(--good); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--good) 60%, transparent); white-space: nowrap; }
 span.m-value.cell-paid { border-color: transparent; background: none; }
