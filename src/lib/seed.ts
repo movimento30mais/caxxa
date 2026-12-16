@@ -75,6 +75,8 @@ export function demoState(now = new Date()): AppState {
         }),
       ...companyLines.filter((l) => l.group === "despesa").map((l): [string, LineBill] => [l.id, { dueDay: 20, paid: [] }]),
     ]),
+    // O salário de exemplo (dia 5) já entrou, como nos lançamentos.
+    receipts: Object.fromEntries(lines.filter((l) => l.name === "Salário" && now.getDate() > 5).map((l) => [l.id, { received: [start], day: 5 }])),
     connections: [],
     onboarded: false,
   };

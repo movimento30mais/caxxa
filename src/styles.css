@@ -348,3 +348,26 @@ span.m-value { border-color: transparent; background: none; }
   .onboarding .row .btn { flex: 1; }
   .table-wrap { max-height: none; }
 }
+
+/* ---------- Hoje ---------- */
+.today-balance { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.today-balance .btn { margin-top: 4px; }
+.today-balance.empty-balance { border-color: var(--accent); }
+.today-form { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.today-form input[type="text"], .today-form select { width: 100%; min-width: 0; }
+.today-form .row { flex-wrap: wrap; gap: 8px; }
+.today-form .row > input, .today-form .row > select { flex: 1 1 140px; }
+.reconcile { display: flex; flex-direction: column; gap: 8px; font-size: 13px; padding: 10px; border-radius: 10px; background: var(--surface-2); }
+.reconcile p { margin: 0; }
+label.radio { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.today-tip { font-size: 14px; line-height: 1.5; border-color: var(--accent); }
+.today-suggest .list-item .btn { flex-shrink: 0; }
+.keep-field { margin-top: 12px; max-width: 220px; }
+.quick-spend { flex-wrap: wrap; gap: 8px; }
+.quick-spend > input, .quick-spend > select { flex: 1 1 140px; min-width: 0; }
+.budget-item .grow { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 760px) {
+  .today-suggest .list-item .grow { flex-basis: 100%; }
+  .keep-field { max-width: none; }
+  .quick-spend > * { flex-basis: 100% !important; }
+}

@@ -63,6 +63,8 @@ export interface CashflowSettings {
   openingBalance: number;
   /** "Resgate": zera a conta corrente todo mês aplicando/resgatando o Saldo 1 nos investimentos. */
   sweep: boolean;
+  /** Quanto manter na conta corrente antes de sugerir aplicar a sobra (tela Hoje). */
+  keepInAccount?: number;
 }
 
 export interface Transaction {
@@ -116,6 +118,43 @@ export interface Payment {
   planned: number;
   /** Lançamento criado em Lançamentos para este pagamento. */
   transactionId?: string;
+  /** Movimento criado na conta (pessoal ou PJ) para este pagamento/recebimento. */
+  movementId?: string;
+}
+
+/** Contas: a corrente pessoal e o caixa da empresa. */
+export type Account = "pessoal" | "pj";
+
+/**
+ * Movimento real numa conta. "saldo" é um ponto de partida ("tenho R$ X agora"): o saldo atual é o último
+ * "saldo" mais os movimentos registrados depois dele.
+ */
+export interface Movement {
+  id: string;
+  /** Momento do registro (ISO). */
+  at: string;
+  /** Data do movimento (AAAA-MM-DD). */
+  date: string;
+  account: Account;
+  kind: "saldo" | "pagamento" | "recebimento" | "transferencia" | "gasto" | "ajuste" | "aplicacao" | "resgate";
+  /** Valor com sinal (entrada +, saída −). Para "saldo", o saldo informado. */
+  amount: number;
+  description: string;
+  /** Ligação com o que gerou o movimento: "bill:<id>:<mês>", "rec:<linha>:<mês>", "transfer:<id>". */
+  ref?: string;
+  /** Linha do fluxo que o gasto consome (orçamento). */
+  lineId?: string;
+  category?: string;
+  /** Lançamento criado em Lançamentos junto com o movimento. */
+  transactionId?: string;
+}
+
+/** Recebimentos registrados de uma receita do fluxo (renda pessoal ou faturamento da empresa), por mês. */
+export interface LineReceipt {
+  received: MonthKey[];
+  payments?: Record<MonthKey, Payment>;
+  /** Dia previsto para receber. */
+  day?: number;
 }
 
 /** Ajustes da conta a pagar gerada automaticamente de uma despesa do fluxo (por id da linha). */
@@ -155,6 +194,10 @@ export interface AppState {
   onboarded?: boolean;
   /** Meses já fechados (previsto x realizado), do mais antigo ao mais recente. */
   closedMonths?: ClosedMonth[];
+  /** Movimentos reais das contas (saldo informado, pagamentos, recebimentos, transferências...). */
+  movements?: Movement[];
+  /** Recebimentos das receitas do fluxo, por id da linha. */
+  receipts?: Record<string, LineReceipt>;
 }
 
 /** Fechamento de um mês: saldos reais informados e o que estava previsto. */

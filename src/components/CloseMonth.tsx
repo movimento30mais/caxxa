@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { balanceOf } from "../lib/ledger";
 import { closeMonth, projectedClosing, reopenLastMonth } from "../lib/closeMonth";
 import { addMonths, currentMonth, fmt0, monthLabel } from "../lib/months";
 import { parseAmount } from "../lib/parse";
@@ -21,7 +22,11 @@ export function CloseMonth() {
   const over = month < currentMonth();
 
   const proj = projectedClosing(state);
-  const field = (key: string, prev: number) => values[key] ?? num.format(prev);
+  // Saldos reais da tela Hoje (quando informados) já preenchem o fechamento; senão, vale o previsto.
+  const agora: Record<string, number | null> = { conta: balanceOf(state, "pessoal").value, pj: balanceOf(state, "pj").value };
+  // Só depois que o mês acabou: no meio do mês o saldo de agora ainda não é o do fim do mês.
+  const fromToday = (key: string) => (month < currentMonth() ? (agora[key] ?? null) : null);
+  const field = (key: string, prev: number) => values[key] ?? num.format(fromToday(key) ?? prev);
   const read = (key: string, prev: number) => parseAmount(field(key, prev)) ?? prev;
 
   const start = () => {
@@ -47,6 +52,7 @@ export function CloseMonth() {
         <input type="text" inputMode="decimal" value={field(key, prev)} onChange={(e) => setValues((x) => ({ ...x, [key]: e.target.value }))} />
         <span className="sub">
           previsto {fmt0(prev)} · {diff(v, prev)}
+          {fromToday(key) !== null && values[key] === undefined && " · saldo de Hoje"}
         </span>
       </label>
     );
@@ -76,7 +82,8 @@ export function CloseMonth() {
       {open && (
         <>
           <p className="sub" style={{ fontSize: 13, marginBottom: 10 }}>
-            Informe os saldos do <b>fim de {monthLabel(month)}</b> conforme o extrato (já vêm preenchidos com o previsto). O fluxo passa a começar em{" "}
+            Informe os saldos do <b>fim de {monthLabel(month)}</b> conforme o extrato (já vêm preenchidos com o saldo atual da tela Hoje, quando informado, ou
+            com o previsto). O fluxo passa a começar em{" "}
             {monthLabel(addMonths(month, 1))} a partir deles, e o novo último mês recebe a Base de cada linha.
           </p>
           <div className="grid g3 close-grid">

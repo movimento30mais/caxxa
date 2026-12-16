@@ -1,4 +1,5 @@
 import { companyEnabled, computeCompany, type CompanyMonth } from "./company";
+import { addMovements, newMovement, removeMovements } from "./ledger";
 import { uid } from "./seed";
 import type { AppState, Bill, FlowLine, LineBill, MonthKey, Payment, Transaction } from "./types";
 
@@ -165,7 +166,14 @@ export function payBill(state: AppState, bill: Bill, month: MonthKey, amount: nu
     next = { ...next, transactions: [tx, ...next.transactions].sort((a, b) => b.date.localeCompare(a.date)) };
   }
 
-  const payment: Payment = { amount, date, planned: bill.amount, transactionId };
+  // O pagamento sai da conta: pessoal (contas pessoais e avulsas) ou caixa da PJ (despesas da empresa).
+  const mv = newMovement(
+    { account: bill.source === "empresa" ? "pj" : "pessoal", kind: "pagamento", amount: -amount, description: bill.name, ref: `bill:${bill.id}:${month}`, date, category: bill.category },
+    now,
+  );
+  next = addMovements(next, mv);
+
+  const payment: Payment = { amount, date, planned: bill.amount, transactionId, movementId: mv.id };
   if (bill.source === "manual" || !bill.lineId) {
     return {
       ...next,
@@ -196,6 +204,7 @@ export function unpayBill(state: AppState, bill: Bill, month: MonthKey): AppStat
         : { ...next, lines: setLineValue(next.lines, bill.lineId, month, payment.planned) };
   }
   const externalId = `bill:${bill.id}:${month}`;
+  next = removeMovements(next, (m) => m.ref === externalId);
   next = { ...next, transactions: next.transactions.filter((t) => t.id !== payment?.transactionId && t.externalId !== externalId) };
 
   const drop = <T extends { paid: MonthKey[]; payments?: Record<MonthKey, Payment> }>(x: T): T => {

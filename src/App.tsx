@@ -5,6 +5,7 @@ import { Onboarding } from "./components/Onboarding";
 import { companyEnabled } from "./lib/company";
 import { useStore } from "./lib/store";
 import Dashboard from "./pages/Dashboard";
+import Today from "./pages/Today";
 import Cashflow from "./pages/Cashflow";
 import Company from "./pages/Company";
 import Transactions from "./pages/Transactions";
@@ -14,6 +15,7 @@ import OpenFinance from "./pages/OpenFinance";
 import Assistant from "./pages/Assistant";
 
 const PAGES = [
+  { id: "hoje", label: "Hoje", icon: "◉" },
   { id: "painel", label: "Painel", icon: "◧" },
   { id: "fluxo", label: "Fluxo pessoal", icon: "▦", short: "Fluxo" },
   { id: "empresa", label: "Empresa", icon: "▣" },
@@ -34,13 +36,13 @@ const SYNC_LABEL: Record<ReturnType<typeof useStore>["sync"], { text: string; to
 };
 
 /** Abas fixas na barra inferior do celular; as demais ficam em "Mais". */
-const MOBILE_TABS: PageId[] = ["painel", "fluxo", "lancamentos", "metas"];
+const MOBILE_TABS: PageId[] = ["hoje", "painel", "fluxo", "lancamentos"];
 
 export default function App({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const { state, reset, sync, flush } = useStore();
   const logout = () => void flush().finally(onLogout);
   const syncLabel = SYNC_LABEL[sync];
-  const [page, setPage] = useState<PageId>(() => (location.hash.slice(1) as PageId) || "painel");
+  const [page, setPage] = useState<PageId>(() => (location.hash.slice(1) as PageId) || "hoje");
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const [more, setMore] = useState(false);
   const snap = useMemo(() => snapshot(state), [state]);
@@ -56,7 +58,7 @@ export default function App({ session, onLogout }: { session: Session; onLogout:
     setMore(false);
   }, [page]);
   useEffect(() => {
-    const onHash = () => setPage((location.hash.slice(1) as PageId) || "painel");
+    const onHash = () => setPage((location.hash.slice(1) as PageId) || "hoje");
     window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onHash);
     return () => {
@@ -158,6 +160,7 @@ export default function App({ session, onLogout }: { session: Session; onLogout:
       )}
       <main className="main">
         <Onboarding onPj={() => setPage("empresa")} />
+        {page === "hoje" && <Today snap={snap} go={setPage} />}
         {page === "painel" && <Dashboard snap={snap} go={setPage} />}
         {page === "fluxo" && <Cashflow snap={snap} />}
         {page === "empresa" && <Company snap={snap} />}
