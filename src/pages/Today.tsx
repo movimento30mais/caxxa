@@ -1,17 +1,16 @@
 import { useState } from "react";
 import type { PageId } from "../App";
-import { BillStatus, PageHead, dueText } from "../components/ui";
 import { num } from "../components/FlowGrid";
-import type { BillAlert, Snapshot } from "../lib/analytics";
+import { PageHead } from "../components/ui";
+import type { Snapshot } from "../lib/analytics";
 import { payBill } from "../lib/bills";
 import { CATEGORY_NAMES } from "../lib/categories";
-import { companyEnabled } from "../lib/company";
-import { ACCOUNT_LABEL, balanceOf, invest, today, receive, reconcile, setBalance, spend, transfer, type Receivable } from "../lib/ledger";
+import { ACCOUNT_LABEL, invest, receive, reconcile, setBalance, spend, today, transfer } from "../lib/ledger";
 import { fmt, fmt0, monthLabel } from "../lib/months";
 import { parseAmount } from "../lib/parse";
 import { uid } from "../lib/seed";
 import { useStore } from "../lib/store";
-import { todayView, undoMovement } from "../lib/today";
+import { todayView, undoMovement, type AgendaItem, type NowBalance } from "../lib/today";
 import type { Account, Movement } from "../lib/types";
 
 const KIND_LABEL: Record<Movement["kind"], string> = {
@@ -33,25 +32,25 @@ const ask = (msg: string, v: number): number | null => {
 };
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Atualizar o saldo de uma conta com o valor do extrato; se já havia saldo, confere a diferença. */
-function BalanceForm({ account, onDone }: { account: Account; onDone: () => void }) {
+/** Conferir o saldo de uma conta com o extrato; a diferença vira gasto não lançado ou ajuste. */
+function BalanceForm({ account, current, onDone }: { account: Account; current: number | null; onDone: () => void }) {
   const { state, update } = useStore();
-  const cur = balanceOf(state, account).value;
-  const [raw, setRaw] = useState(cur !== null ? num.format(cur) : "");
+  const [raw, setRaw] = useState(current !== null ? num.format(current) : "");
   const [mode, setMode] = useState<"gasto" | "ajuste">("gasto");
   const [desc, setDesc] = useState("");
   const [lineId, setLineId] = useState("");
   const [category, setCategory] = useState("Diversos");
   const real = parseAmount(raw);
-  const diff = cur !== null && real !== null && raw.trim() ? Math.round((real - cur) * 100) / 100 : 0;
+  const diff = current !== null && real !== null && raw.trim() ? Math.round((real - current) * 100) / 100 : 0;
   const lines = state.lines.filter((l) => l.group === "pessoal");
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (real === null || !raw.trim()) return;
-    if (cur === null) update((s) => setBalance(s, account, real));
-    else if (diff) {
+    if (current === null || !diff) update((s) => setBalance(s, account, real));
+    else {
       const line = lines.find((l) => l.id === lineId);
       update((s) =>
         reconcile(
@@ -61,6 +60,8 @@ function BalanceForm({ account, onDone }: { account: Account; onDone: () => void
           mode === "ajuste"
             ? { mode: "ajuste" }
             : { mode: "gasto", description: desc.trim() || (diff < 0 ? "Gasto não lançado" : "Entrada não lançada"), category: line?.category ?? category, lineId: line?.id },
+          new Date(),
+          current,
         ),
       );
     }
@@ -70,13 +71,13 @@ function BalanceForm({ account, onDone }: { account: Account; onDone: () => void
   return (
     <form className="today-form" onSubmit={save}>
       <label className="field">
-        {cur === null ? `Quanto tem ${account === "pj" ? "no caixa da PJ" : "na conta"} agora?` : "Saldo do extrato agora"}
+        Saldo do extrato agora
         <input autoFocus type="text" inputMode="decimal" value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="0,00" aria-label={`Saldo ${ACCOUNT_LABEL[account]}`} />
       </label>
       {diff !== 0 && (
         <div className="reconcile">
           <p>
-            Pelo Caxxa seriam <b>{fmt(cur!)}</b>: diferença de <b className={diff < 0 ? "neg" : "pos"}>{fmt(diff)}</b>. O que foi?
+            Pelo app seriam <b>{fmt(current!)}</b>: diferença de <b className={diff < 0 ? "neg" : "pos"}>{fmt(diff)}</b>. O que foi?
           </p>
           <label className="radio">
             <input type="radio" checked={mode === "gasto"} onChange={() => setMode("gasto")} />
@@ -114,19 +115,17 @@ function BalanceForm({ account, onDone }: { account: Account; onDone: () => void
         <button type="button" className="btn" onClick={onDone}>
           Cancelar
         </button>
-        <button className="btn primary">{cur === null || diff ? "Salvar saldo" : "Saldo confere ✓"}</button>
+        <button className="btn primary">{current === null || diff ? "Salvar saldo" : "Saldo confere ✓"}</button>
       </div>
     </form>
   );
 }
 
 /** Gasto do dia a dia (mercado, farmácia...): sai da conta e consome o orçamento da linha escolhida. */
-function QuickSpend({ snap }: { snap: Snapshot }) {
+function QuickSpend({ defaultLine }: { defaultLine: string }) {
   const { state, update } = useStore();
   const lines = state.lines.filter((l) => l.group === "pessoal");
-  const v = todayView(state, snap.month, snap.company);
-  const first = v.variaveis[0]?.line.id ?? "";
-  const [f, setF] = useState({ amount: "", desc: "", lineId: first, category: "Diversos", conta: "pessoal" as "pessoal" | "cartao" });
+  const [f, setF] = useState({ amount: "", desc: "", lineId: defaultLine, category: "Diversos", conta: "pessoal" as "pessoal" | "cartao" });
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,10 +138,7 @@ function QuickSpend({ snap }: { snap: Snapshot }) {
       // No cartão, o dinheiro só sai na fatura (que já é uma conta do fluxo): fica só o lançamento.
       update((s) => ({
         ...s,
-        transactions: [
-          { id: uid("t"), date: today(), description, amount: -Math.abs(amount), category, account: "Cartão de crédito", source: "manual" as const },
-          ...s.transactions,
-        ],
+        transactions: [{ id: uid("t"), date: today(), description, amount: -Math.abs(amount), category, account: "Cartão de crédito", source: "manual" as const }, ...s.transactions],
       }));
     } else update((s) => spend(s, { account: "pessoal", amount: -Math.abs(amount), description, category, lineId: line?.id }));
     setF({ ...f, amount: "", desc: "" });
@@ -150,9 +146,9 @@ function QuickSpend({ snap }: { snap: Snapshot }) {
 
   return (
     <form className="card" onSubmit={save}>
-      <h2>Gasto rápido</h2>
+      <h2>Lançar um gasto</h2>
       <p className="sub" style={{ marginBottom: 10 }}>
-        Mercado, farmácia, uber… Debitado da conta, entra em Lançamentos e consome o orçamento da linha.
+        Mercado, farmácia, uber… No débito/Pix sai da conta; no cartão, só entra em Lançamentos (a fatura já está na agenda).
       </p>
       <div className="row quick-spend">
         <input type="text" inputMode="decimal" placeholder="Valor" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} aria-label="Valor do gasto" required />
@@ -182,192 +178,114 @@ function QuickSpend({ snap }: { snap: Snapshot }) {
   );
 }
 
+const ACTION: Record<AgendaItem["kind"], string> = { pagar: "Pagar", receber: "Recebi", transferir: "Transferir", orcamento: "" };
+
 export default function Today({ snap, go }: { snap: Snapshot; go: (p: PageId) => void }) {
   const { state, update } = useStore();
   const month = snap.month;
-  const v = todayView(state, month, snap.company);
-  const pj = companyEnabled(state.company);
+  const v = todayView(state, month, snap.company, snap.flow);
   const [editing, setEditing] = useState<Account | null>(null);
-  const movements = [...(state.movements ?? [])].reverse().slice(0, 12);
+  const movements = [...(state.movements ?? [])].reverse().slice(0, 15);
+  const pj = v.pj !== null;
 
-  const pay = (a: BillAlert) => {
-    const b = a.bill;
-    const amount = b.computed ? b.amount : ask(`Valor pago de "${b.name}":`, b.amount);
-    if (amount) update((s) => payBill(s, b, month, amount));
-  };
-  const rec = (r: Receivable) => {
-    const amount = ask(`Valor recebido de "${r.name}"${r.account === "pj" ? " (na PJ)" : ""}:`, r.amount);
-    if (amount) update((s) => receive(s, r, month, amount));
+  const act = (it: AgendaItem) => {
+    if (it.kind === "pagar" && it.bill) {
+      const amount = it.computed ? it.amount : ask(`Valor pago de "${it.title}":`, it.amount);
+      if (amount) update((s) => payBill(s, it.bill!, month, amount));
+    } else if (it.kind === "receber" && it.receivable) {
+      const amount = ask(`Valor recebido de "${it.title}"${it.account === "pj" ? " (no caixa da PJ)" : ""}:`, it.amount);
+      if (amount) update((s) => receive(s, it.receivable!, month, amount));
+    } else if (it.kind === "transferir" && it.withdrawal) {
+      const amount = ask(`Transferir "${it.title}" da PJ para a conta pessoal:`, it.amount);
+      if (amount) update((s) => transfer(s, amount, new Date(), { id: it.withdrawal!.lineId, name: it.withdrawal!.name }));
+    }
   };
 
-  const balanceCard = (account: Account, value: number | null) => (
-    <div className={`card stat today-balance ${value === null ? "empty-balance" : ""}`}>
-      <div className="label">{account === "pj" ? `Caixa da PJ agora` : "Na conta agora"}</div>
-      {editing === account ? (
-        <BalanceForm account={account} onDone={() => setEditing(null)} />
-      ) : value === null ? (
-        <>
-          <div className="value">—</div>
-          <button className="btn primary" onClick={() => setEditing(account)}>
-            Informar saldo {account === "pj" ? "da PJ" : "da conta"}
-          </button>
-        </>
-      ) : (
-        <>
-          <div className={`value ${value < 0 ? "neg" : ""}`}>{fmt(value)}</div>
-          <div className="delta">
-            {(() => {
-              const a = balanceOf(state, account).anchor;
-              return a ? `informado em ${ddmm(a.date)} + movimentos` : "";
-            })()}
-          </div>
+  const balanceCard = (account: Account, b: NowBalance, previsto: number | null) => (
+    <div className="card account-card">
+      <div className="card-head">
+        <h2>{account === "pj" ? `Caixa da PJ` : "Conta pessoal"}</h2>
+        {editing !== account && (
           <button className="btn small" onClick={() => setEditing(account)}>
-            Atualizar / conferir
+            Conferir com o extrato
           </button>
-        </>
+        )}
+      </div>
+      {editing === account ? (
+        <BalanceForm account={account} current={b.value} onDone={() => setEditing(null)} />
+      ) : (
+        <div className="account-nums">
+          <div>
+            <div className="label">Agora</div>
+            <div className={`value ${b.value !== null && b.value < 0 ? "neg" : ""}`}>{b.value === null ? "—" : fmt(b.value)}</div>
+            <div className="sub">{b.source === "informado" ? `extrato de ${ddmm(b.date!)} + movimentos` : "pelos dados do app"}</div>
+          </div>
+          <div className="arrow" aria-hidden>
+            →
+          </div>
+          <div>
+            <div className="label">Fim de {monthLabel(month)}</div>
+            <div className={`value ${previsto !== null && previsto < 0 ? "neg" : ""}`}>{previsto === null ? "—" : fmt0(previsto)}</div>
+            <div className="sub">depois da agenda abaixo</div>
+          </div>
+        </div>
       )}
     </div>
   );
 
-  const billRow = (a: BillAlert) => (
-    <div className="list-item" key={a.bill.id}>
-      <div className="grow">
-        <div className="ellipsis">{a.bill.name}</div>
-        <div className="sub">{dueText(a)}</div>
-      </div>
-      <BillStatus alert={a} />
-      <b>{fmt0(a.bill.amount)}</b>
-      <button className="btn small primary" onClick={() => pay(a)}>
-        Pagar
-      </button>
-    </div>
-  );
+  // Agenda agrupada por dia.
+  const days: { day: number; items: AgendaItem[] }[] = [];
+  for (const it of v.agenda) {
+    const g = days[days.length - 1];
+    if (g && g.day === it.day) g.items.push(it);
+    else days.push({ day: it.day, items: [it] });
+  }
+  const [y, m] = month.split("-");
+  const dayLabel = (d: number) => {
+    const wd = new Date(Number(y), Number(m) - 1, d).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+    return d === v.day ? `Hoje · ${pad(d)}/${m}` : `${wd} · ${pad(d)}/${m}`;
+  };
 
-  const recRow = (r: Receivable) => (
-    <div className="list-item" key={r.id}>
-      <div className="grow">
-        <div className="ellipsis">{r.name}</div>
-        <div className="sub">
-          {r.account === "pj" ? "entra no caixa da PJ" : "entra na conta"} · previsto dia {r.day}
-        </div>
-      </div>
-      <b className="pos">{fmt0(r.amount)}</b>
-      <button className="btn small primary" onClick={() => rec(r)}>
-        Recebi
-      </button>
-    </div>
-  );
+  const effect = (it: AgendaItem) => {
+    if (it.kind === "transferir") return <span className="agenda-amount">{fmt0(it.amount)}</span>;
+    const plus = it.kind === "receber";
+    return <span className={`agenda-amount ${plus ? "pos" : "neg"}`}>{`${plus ? "+" : "−"}${fmt0(it.amount)}`}</span>;
+  };
 
-  const t = v.transferencia;
+  const where = (it: AgendaItem) =>
+    it.kind === "transferir" ? "PJ → conta pessoal" : it.kind === "orcamento" ? "Mercado, transporte, lazer… ao longo do mês" : it.account === "pj" ? "caixa da PJ" : "conta pessoal";
 
   return (
     <>
-      <PageHead title="Hoje" sub={`Saldo real das contas e o que falta em ${monthLabel(month)}`} />
+      <PageHead title="Hoje" sub={`${monthLabel(month)}: quanto tem agora, o que falta pagar e receber, e com quanto termina o mês`} />
 
-      <div className={`grid ${pj ? "g4" : "g3"}`}>
-        {balanceCard("pessoal", v.pessoal)}
-        {pj && balanceCard("pj", v.pj)}
-        <div className="card stat">
-          <div className="label">Até o fim do mês</div>
-          <div className="value">
-            <span className="neg">−{fmt0(v.totalPagar)}</span> <span className="pos">+{fmt0(v.totalReceber)}</span>
-          </div>
-          <div className="delta">a pagar · a receber (conta pessoal)</div>
-        </div>
-        <div className="card stat">
-          <div className="label">Previsto no fim de {monthLabel(month)}</div>
-          <div className={`value ${v.previsto !== null && v.previsto < 0 ? "neg" : ""}`}>{v.previsto === null ? "—" : fmt0(v.previsto)}</div>
-          <div className="delta">{v.previsto === null ? "informe o saldo da conta" : "saldo agora − a pagar + a receber"}</div>
-        </div>
+      <div className={`grid ${pj ? "g2" : ""}`}>
+        {balanceCard("pessoal", v.pessoal, v.previsto)}
+        {pj && balanceCard("pj", v.pj!, v.previstoPJ)}
       </div>
 
-      {v.pessoal === null && (
-        <div className="card today-tip" style={{ marginTop: 16 }}>
-          <b>Comece pelo saldo de agora.</b> Informe quanto tem na conta hoje. A partir daí, cada conta paga, receita recebida e gasto lançado atualiza o
-          saldo sozinho. Contas já pagas antes de informar o saldo: marque como pagas e depois atualize o saldo com o valor do extrato.
-        </div>
-      )}
-
-      {/* Sugestões: transferência da PJ e o que fazer com a sobra (ou a falta) na conta. */}
-      {(t.amount > 0 || v.aplicarAgora > 0 || v.resgatar > 0 || v.faltaAgora > 0) && (
-        <div className="card today-suggest" style={{ marginTop: 16 }}>
-          <h2>Sugestões</h2>
-          <div className="list">
-            {t.amount > 0 && (
-              <div className="list-item">
-                <div className="grow">
-                  <b>Transferir {fmt(t.amount)} da PJ para a conta pessoal</b>
-                  <div className="sub">
-                    Pró-labore + lucro de {monthLabel(month)}: {fmt0(t.planned)}
-                    {t.done > 0 && ` · já transferido ${fmt0(t.done)}`}
-                    {v.pj !== null && t.amount < t.planned - t.done && " · limitado ao caixa da PJ agora"}
-                  </div>
+      {v.minimo && (v.aplicarAgora > 0 || v.resgatar > 0) && (
+        <div className={`card today-suggest ${v.resgatar > 0 ? "warn" : ""}`} style={{ marginTop: 16 }}>
+          <div className="grow">
+            {v.resgatar > 0 ? (
+              <>
+                <b>Resgate {fmt(v.resgatar)} do investimento até o dia {v.minimo.day}</b>
+                <div className="sub">
+                  No dia {v.minimo.day} a conta chega a {fmt0(v.minimo.value)}
+                  {v.manter ? `, abaixo dos ${fmt0(v.manter)} que você quer manter` : ""}.
                 </div>
-                <button
-                  className="btn small"
-                  onClick={() => {
-                    const x = ask("Valor a transferir da PJ para a conta pessoal:", t.amount);
-                    if (x) update((s) => transfer(s, x));
-                  }}
-                >
-                  Outro valor
-                </button>
-                <button className="btn small primary" onClick={() => update((s) => transfer(s, t.amount))}>
-                  Transferir
-                </button>
-              </div>
-            )}
-            {v.faltaAgora > 0 && v.resgatar === 0 && (
-              <div className="list-item">
-                <div className="grow">
-                  <b>Faltam {fmt(v.faltaAgora)} para pagar as contas antes de entrar dinheiro</b>
-                  <div className="sub">O mês fecha positivo, mas as contas vencem antes dos recebimentos. Resgate só o necessário ou pague depois de receber.</div>
+              </>
+            ) : (
+              <>
+                <b>Dá para aplicar {fmt(v.aplicarAgora)} agora</b>
+                <div className="sub">
+                  Mesmo pagando tudo da agenda, a conta não fica abaixo de {fmt0(v.manter)} em nenhum dia do mês (menor saldo: {fmt0(v.minimo.value)}, dia {v.minimo.day}).
                 </div>
-                <button className="btn small" onClick={() => update((s) => invest(s, -v.faltaAgora))}>
-                  Resgatar {fmt0(v.faltaAgora)}
-                </button>
-              </div>
-            )}
-            {v.resgatar > 0 && (
-              <div className="list-item">
-                <div className="grow">
-                  <b>Resgatar {fmt(v.resgatar)} do investimento</b>
-                  <div className="sub">O saldo previsto no fim do mês ({fmt0(v.previsto ?? 0)}) fica abaixo do que você quer manter na conta ({fmt0(v.manter)}).</div>
-                </div>
-                <button
-                  className="btn small primary"
-                  onClick={() => {
-                    const x = ask("Valor a resgatar do investimento:", v.resgatar);
-                    if (x) update((s) => invest(s, -x));
-                  }}
-                >
-                  Resgatar
-                </button>
-              </div>
-            )}
-            {v.aplicarAgora > 0 && (
-              <div className="list-item">
-                <div className="grow">
-                  <b>Aplicar {fmt(v.aplicarAgora)}</b>
-                  <div className="sub">
-                    Sobra depois de todas as contas do mês, mantendo {fmt0(v.manter)} na conta.
-                    {v.previsto !== null && v.previsto - v.manter > v.aplicarAgora + 1 && ` Quando entrarem os recebimentos, dá para aplicar mais ${fmt0(v.previsto - v.manter - v.aplicarAgora)}.`}
-                  </div>
-                </div>
-                <button
-                  className="btn small primary"
-                  onClick={() => {
-                    const x = ask("Valor a aplicar no investimento:", v.aplicarAgora);
-                    if (x) update((s) => invest(s, x));
-                  }}
-                >
-                  Aplicar
-                </button>
-              </div>
+              </>
             )}
           </div>
           <label className="field keep-field">
-            Manter na conta (R$)
+            Manter na conta
             <input
               key={v.manter}
               type="text"
@@ -375,69 +293,79 @@ export default function Today({ snap, go }: { snap: Snapshot; go: (p: PageId) =>
               defaultValue={num.format(v.manter)}
               onBlur={(e) => {
                 const x = parseAmount(e.target.value);
-                if (x === null) return;
-                update((s) => ({ ...s, settings: { ...s.settings, keepInAccount: Math.abs(x) } }));
+                if (x !== null) update((s) => ({ ...s, settings: { ...s.settings, keepInAccount: Math.abs(x) } }));
               }}
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             />
           </label>
+          <button
+            className="btn primary"
+            onClick={() => {
+              const res = v.resgatar > 0;
+              const x = ask(res ? "Valor a resgatar do investimento:" : "Valor a aplicar no investimento:", res ? v.resgatar : v.aplicarAgora);
+              if (x) update((s) => invest(s, res ? -x : x));
+            }}
+          >
+            {v.resgatar > 0 ? "Resgatar" : "Aplicar"}
+          </button>
         </div>
       )}
 
-      <div className="grid g2" style={{ marginTop: 16 }}>
-        <div className="card">
-          <div className="card-head">
-            <h2>A pagar em {monthLabel(month)}</h2>
-            <button className="btn ghost small" onClick={() => go("contas")}>
-              Todas as contas →
-            </button>
-          </div>
-          <div className="list">{v.aPagar.length ? v.aPagar.map(billRow) : <div className="empty">Tudo pago 🎉</div>}</div>
-          {pj && v.aPagarPJ.length > 0 && (
-            <>
-              <h3 style={{ marginTop: 14 }}>Da empresa (sai do caixa da PJ)</h3>
-              <div className="list">{v.aPagarPJ.map(billRow)}</div>
-            </>
-          )}
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-head">
+          <h2>Agenda de {monthLabel(month)}</h2>
+          <span className="sub">
+            a pagar {fmt0(v.totalPagar)} · a receber {fmt0(v.totalReceber)}
+          </span>
         </div>
-
-        <div className="card">
-          <div className="card-head">
-            <h2>A receber em {monthLabel(month)}</h2>
-          </div>
-          <div className="list">
-            {v.aReceber.map(recRow)}
-            {pj && t.planned - t.done > 0 && (
-              <div className="list-item">
-                <div className="grow">
-                  <div className="ellipsis">Pró-labore + lucro (da PJ)</div>
-                  <div className="sub">entra pela transferência sugerida acima</div>
+        {days.length ? (
+          days.map((g) => (
+            <div className="agenda-day" key={g.day}>
+              <div className={`agenda-date ${g.day === v.day ? "today" : ""}`}>{dayLabel(g.day)}</div>
+              {g.items.map((it) => (
+                <div className={`agenda-item ${it.kind}`} key={it.key}>
+                  <div className="grow">
+                    <div className="ellipsis">
+                      {it.title}
+                      {it.late && <span className="chip atrasada">venceu dia {it.dueDay}</span>}
+                    </div>
+                    <div className="sub">{where(it)}</div>
+                  </div>
+                  {effect(it)}
+                  <div className="agenda-after sub" title="Saldo da conta pessoal depois deste item">
+                    {it.pessoalAfter !== null && (it.account === "pessoal" || it.kind === "transferir") ? `fica ${fmt0(it.pessoalAfter)}` : it.pjAfter !== null ? `PJ fica ${fmt0(it.pjAfter)}` : ""}
+                  </div>
+                  {ACTION[it.kind] ? (
+                    <button className="btn small primary" onClick={() => act(it)}>
+                      {ACTION[it.kind]}
+                    </button>
+                  ) : (
+                    <span className="agenda-btn-space" />
+                  )}
                 </div>
-                <b className="pos">{fmt0(t.planned - t.done)}</b>
-              </div>
-            )}
-            {!v.aReceber.length && !(pj && t.planned - t.done > 0) && <div className="empty">Nada mais a receber na conta pessoal.</div>}
-          </div>
-          {pj && v.aReceberPJ.length > 0 && (
-            <>
-              <h3 style={{ marginTop: 14 }}>Faturamento da PJ</h3>
-              <div className="list">{v.aReceberPJ.map(recRow)}</div>
-            </>
-          )}
-          {v.recebidos.length > 0 && (
-            <p className="sub" style={{ marginTop: 10 }}>
-              Já recebido: {v.recebidos.map((r) => `${r.name} ${fmt0(r.payment?.amount ?? r.amount)}`).join(" · ")}
-            </p>
-          )}
-        </div>
+              ))}
+            </div>
+          ))
+        ) : (
+          <div className="empty">Nada mais a pagar ou receber neste mês 🎉</div>
+        )}
+        {(v.recebidos.length > 0 || v.retiradas.some((w) => w.done > 0)) && (
+          <p className="sub" style={{ marginTop: 12 }}>
+            Já feito: {[...v.recebidos.map((r) => `${r.name} ${fmt0(r.payment?.amount ?? r.amount)}`), ...v.retiradas.filter((w) => w.done > 0).map((w) => `${w.name} ${fmt0(w.done)}`)].join(" · ")}
+            {" · "}
+            <button className="btn ghost small" style={{ padding: 0 }} onClick={() => go("contas")}>
+              contas pagas →
+            </button>
+          </p>
+        )}
       </div>
 
       <div className="grid g2" style={{ marginTop: 16 }}>
-        <QuickSpend snap={snap} />
+        <QuickSpend defaultLine={v.variaveis[0]?.line.id ?? ""} />
         <div className="card">
           <h2>Orçamento do dia a dia</h2>
           <p className="sub" style={{ marginBottom: 10 }}>
-            Despesas que não são contas (ocultas em Contas a pagar). O que sobra do orçamento entra no "a pagar".
+            Despesas que não são contas. O que ainda não foi gasto entra na agenda como "gastos do dia a dia".
           </p>
           <div className="list">
             {v.variaveis.length ? (
@@ -466,26 +394,29 @@ export default function Today({ snap, go }: { snap: Snapshot; go: (p: PageId) =>
         </div>
       </div>
 
-      <div className="card" style={{ marginTop: 16 }}>
-        <h2>Últimos movimentos</h2>
-        <div className="list">
+      <details className="card" style={{ marginTop: 16 }}>
+        <summary>
+          <b>Movimentos registrados ({(state.movements ?? []).length})</b> <span className="sub">— para conferir ou desfazer</span>
+        </summary>
+        <div className="list" style={{ marginTop: 8 }}>
           {movements.length ? (
-            movements.map((m) => (
-              <div className="list-item" key={m.id}>
+            movements.map((mv) => (
+              <div className="list-item" key={mv.id}>
                 <div className="grow">
-                  <div className="ellipsis">{m.description}</div>
+                  <div className="ellipsis">{mv.description}</div>
                   <div className="sub">
-                    {ddmm(m.date)} · {ACCOUNT_LABEL[m.account]} · {KIND_LABEL[m.kind]}
+                    {ddmm(mv.date)} · {ACCOUNT_LABEL[mv.account]} · {KIND_LABEL[mv.kind]}
                   </div>
                 </div>
-                <b className={m.kind === "saldo" ? "" : m.amount < 0 ? "neg" : "pos"}>
-                  {m.kind === "saldo" ? fmt(m.amount) : `${m.amount > 0 ? "+" : ""}${fmt(m.amount)}`}
-                </b>
+                <b className={mv.kind === "saldo" ? "" : mv.amount < 0 ? "neg" : "pos"}>{mv.kind === "saldo" ? fmt(mv.amount) : `${mv.amount > 0 ? "+" : ""}${fmt(mv.amount)}`}</b>
                 <button
                   className="btn ghost small"
                   title="Desfazer"
-                  aria-label={`Desfazer ${m.description}`}
-                  onClick={() => confirm(`Desfazer "${m.description}"?${m.ref?.startsWith("bill:") ? " A conta volta para em aberto." : m.ref?.startsWith("rec:") ? " A receita volta para a receber." : ""}`) && update((s) => undoMovement(s, m.id))}
+                  aria-label={`Desfazer ${mv.description}`}
+                  onClick={() =>
+                    confirm(`Desfazer "${mv.description}"?${mv.ref?.startsWith("bill:") ? " A conta volta para em aberto." : mv.ref?.startsWith("rec:") ? " A receita volta para a receber." : ""}`) &&
+                    update((s) => undoMovement(s, mv.id))
+                  }
                 >
                   ↶
                 </button>
@@ -495,7 +426,7 @@ export default function Today({ snap, go }: { snap: Snapshot; go: (p: PageId) =>
             <div className="empty">Nenhum movimento ainda.</div>
           )}
         </div>
-      </div>
+      </details>
     </>
   );
 }

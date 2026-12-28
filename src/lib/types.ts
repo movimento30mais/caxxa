@@ -42,6 +42,10 @@ export interface CompanyState {
   /** Saldo em caixa da PJ no início do primeiro mês. */
   openingBalance: number;
   lines: CompanyLine[];
+  /** Dia do mês em que o faturamento entra no caixa da PJ (padrão 28). */
+  receiveDay?: number;
+  /** Dia do mês em que pró-labore e lucro são transferidos para a conta pessoal (padrão 28). */
+  withdrawDay?: number;
 }
 
 export interface Investment {

@@ -6,6 +6,12 @@ import { balanceOf, invest, receivablesForMonth, receive, reconcile, setBalance,
 import { demoState } from "../src/lib/seed";
 import { todayView, undoMovement } from "../src/lib/today";
 import type { AppState } from "../src/lib/types";
+import { snapshot } from "../src/lib/analytics";
+
+const view = (s: AppState) => {
+  const snap = snapshot(s, now);
+  return todayView(s, month, snap.company, snap.flow, now);
+};
 
 const now = new Date(2026, 11, 16, 10); // 16/dez/2026
 const month = "2026-12";
@@ -62,7 +68,7 @@ describe("conferência do saldo", () => {
     const mercado = s.lines.find((l) => l.name === "Mercado")!;
     s = reconcile(s, "pessoal", 4700, { mode: "gasto", description: "Mercado da semana", category: "Alimentação", lineId: mercado.id }, now);
     expect(balanceOf(s, "pessoal").value).toBe(4700);
-    const v = todayView(s, month, computeCompany(s.settings, s.company), now);
+    const v = view(s);
     expect(v.variaveis.find((x) => x.line.id === mercado.id)?.spent).toBe(300);
   });
 
@@ -120,27 +126,73 @@ describe("tela Hoje: previsto no fim do mês e sugestões", () => {
   it("saldo − a pagar + a receber; sugere aplicar a sobra mantendo um valor na conta", () => {
     let s = setBalance(base(), "pessoal", 10000, now);
     s = { ...s, settings: { ...s.settings, keepInAccount: 1000 } };
-    const v = todayView(s, month, computeCompany(s.settings, s.company), now);
+    const v = view(s);
     // A pagar: aluguel 1800 + cartão 1200 + luz 250 (contas) + mercado 900 + transporte 400 + lazer 300 (orçamento) = 4850
     expect(v.totalPagar).toBe(4850);
     // A receber: salário 6500 + 13º 6500
     expect(v.totalReceber).toBe(13000);
     expect(v.previsto).toBe(18150);
-    // Agora, sem contar o que vai entrar: 10000 − 4850 − 1000
-    expect(v.aplicarAgora).toBe(4150);
+    // Menor saldo: hoje, depois das contas atrasadas e do orçamento e antes das receitas: 10000 − 3000 − 1600
+    expect(v.minimo).toEqual({ value: 5400, day: 16 });
+    expect(v.aplicarAgora).toBe(4400);
     expect(v.resgatar).toBe(0);
     s = invest(s, v.aplicarAgora, now);
-    expect(balanceOf(s, "pessoal").value).toBe(5850);
+    expect(balanceOf(s, "pessoal").value).toBe(5600);
   });
 
   it("sugere resgatar quando o fim do mês fica abaixo do que se quer manter", () => {
     let s = base();
     s = { ...s, lines: s.lines.filter((l) => l.group !== "renda") };
     s = setBalance(s, "pessoal", 3000, now);
-    const v = todayView(s, month, computeCompany(s.settings, s.company), now);
+    const v = view(s);
     expect(v.previsto).toBe(3000 - 4850);
     expect(v.resgatar).toBe(1850);
+    expect(v.minimo?.day).toBe(20);
     expect(v.aplicarAgora).toBe(0);
+  });
+
+  it("empresa: faturamento e pró-labore + lucro no dia 28, em ordem", () => {
+    let s = setBalance(pj(), "pessoal", 1000, now);
+    s = setBalance(s, "pj", 0, now);
+    const v = view(s);
+    const d28 = v.agenda.filter((a) => a.day === 28);
+    expect(d28.map((a) => a.kind)).toEqual(["receber", "transferir", "transferir"]);
+    // As despesas da PJ (Simples 480 + contabilidade 300) vencem dia 20, antes do faturamento.
+    expect(v.agenda.find((x) => x.day === 20 && x.account === "pj" && x.kind === "pagar")).toBeTruthy();
+    expect(d28[0]).toMatchObject({ account: "pj", amount: 8000, pjAfter: 7220 });
+    expect(d28.slice(1).map((a) => a.title).sort()).toEqual(["Lucro distribuído", "Pró-labore"]);
+    // Pró-labore 1500 + lucro 5720 saem da PJ e entram na conta pessoal no dia 28.
+    expect(d28[1].amount + d28[2].amount).toBe(7220);
+    expect(d28[2].pjAfter).toBe(0);
+    expect(d28[2].pessoalAfter! - d28[0].pessoalAfter!).toBe(7220);
+    expect(v.previstoPJ).toBe(0);
+  });
+
+  it("o dia pode ser trocado na empresa", () => {
+    let s = pj();
+    s = { ...s, company: { ...s.company, receiveDay: 10, withdrawDay: 12 } };
+    s = setBalance(s, "pessoal", 0, now);
+    const v = view(s);
+    expect(v.agenda.find((a) => a.kind === "receber" && a.account === "pj")?.dueDay).toBe(10);
+    expect(v.agenda.find((a) => a.kind === "transferir")?.dueDay).toBe(12);
+  });
+});
+
+describe("sem saldo informado, valem os dados do app", () => {
+  it("saldo inicial do mês pelo fluxo − contas pagas ± recebimentos", () => {
+    let s = base();
+    expect(view(s).pessoal).toEqual({ value: 6500, source: "app" });
+    s = payBill(s, bill(s, "Aluguel + condomínio"), month, 1800, now);
+    expect(view(s).pessoal.value).toBe(4700);
+    s = receive(s, receivablesForMonth(s, month).find((r) => r.name === "Salário")!, month, 6500, now);
+    expect(view(s).pessoal.value).toBe(11200);
+  });
+
+  it("conferir com o extrato parte do saldo do app", () => {
+    let s = base();
+    s = reconcile(s, "pessoal", 6400, { mode: "gasto", description: "Padaria", category: "Alimentação" }, now, view(s).pessoal.value);
+    expect(view(s).pessoal).toMatchObject({ value: 6400, source: "informado" });
+    expect(s.transactions.some((t) => t.description === "Padaria" && t.amount === -100)).toBe(true);
   });
 });
 

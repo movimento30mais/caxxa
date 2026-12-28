@@ -350,9 +350,12 @@ span.m-value { border-color: transparent; background: none; }
 }
 
 /* ---------- Hoje ---------- */
-.today-balance { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.today-balance .btn { margin-top: 4px; }
-.today-balance.empty-balance { border-color: var(--accent); }
+.account-card .card-head { margin-bottom: 8px; }
+.account-nums { display: flex; align-items: center; gap: 16px; }
+.account-nums > div:not(.arrow) { flex: 1; min-width: 0; }
+.account-nums .label { font-size: 12px; color: var(--text-2); }
+.account-nums .value { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+.account-nums .arrow { color: var(--muted); font-size: 20px; }
 .today-form { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .today-form input[type="text"], .today-form select { width: 100%; min-width: 0; }
 .today-form .row { flex-wrap: wrap; gap: 8px; }
@@ -360,14 +363,37 @@ span.m-value { border-color: transparent; background: none; }
 .reconcile { display: flex; flex-direction: column; gap: 8px; font-size: 13px; padding: 10px; border-radius: 10px; background: var(--surface-2); }
 .reconcile p { margin: 0; }
 label.radio { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-.today-tip { font-size: 14px; line-height: 1.5; border-color: var(--accent); }
-.today-suggest .list-item .btn { flex-shrink: 0; }
-.keep-field { margin-top: 12px; max-width: 220px; }
+.today-suggest { display: flex; align-items: center; gap: 16px; border-color: var(--good); }
+.today-suggest.warn { border-color: var(--warn); }
+.today-suggest .grow { flex: 1; min-width: 0; }
+.keep-field { width: 130px; }
+.agenda-day + .agenda-day { margin-top: 6px; }
+.agenda-date { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2); padding: 10px 0 4px; border-bottom: 1px solid var(--border); }
+.agenda-date.today { color: var(--accent); }
+.agenda-item { display: flex; align-items: center; gap: 12px; padding: 9px 0 9px 10px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
+.agenda-item.receber { border-left-color: var(--good); }
+.agenda-item.transferir { border-left-color: var(--series-1); }
+.agenda-item.pagar { border-left-color: var(--bad); }
+.agenda-item.orcamento { border-left-color: var(--warn); }
+.agenda-item .grow { flex: 1; min-width: 0; }
+.agenda-item .chip { margin-left: 8px; }
+.agenda-amount { font-weight: 700; white-space: nowrap; min-width: 90px; text-align: right; }
+.agenda-after { min-width: 110px; text-align: right; white-space: nowrap; }
+.agenda-btn-space { display: inline-block; width: 84px; }
+.agenda-item .btn { min-width: 84px; }
 .quick-spend { flex-wrap: wrap; gap: 8px; }
 .quick-spend > input, .quick-spend > select { flex: 1 1 140px; min-width: 0; }
 .budget-item .grow { display: flex; flex-direction: column; gap: 6px; }
 @media (max-width: 760px) {
-  .today-suggest .list-item .grow { flex-basis: 100%; }
-  .keep-field { max-width: none; }
+  .account-nums .value { font-size: 20px; }
+  .account-nums { gap: 10px; }
+  .today-suggest { flex-wrap: wrap; }
+  .today-suggest .grow { flex-basis: 100%; }
+  .keep-field { width: auto; flex: 1; }
+  .agenda-item { flex-wrap: wrap; row-gap: 4px; }
+  .agenda-item .grow { flex-basis: 100%; }
+  .agenda-amount { min-width: 0; text-align: left; }
+  .agenda-after { flex: 1; min-width: 0; }
+  .agenda-btn-space { display: none; }
   .quick-spend > * { flex-basis: 100% !important; }
 }

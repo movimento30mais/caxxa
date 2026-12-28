@@ -12,6 +12,7 @@ import { uid } from "../lib/seed";
 import { useStore } from "../lib/store";
 import { useMobile } from "../lib/useMobile";
 import type { FlowLine, Investment, LineGroup } from "../lib/types";
+import { withdrawDay } from "../lib/ledger";
 
 const SECTIONS: Record<LineGroup, SectionMeta> = {
   pessoal: { title: "Despesas pessoais", hint: "digite valores positivos; entram como saída", category: "Diversos" },
@@ -106,7 +107,7 @@ export default function Cashflow({ snap }: { snap: Snapshot }) {
               <span>
                 {w.name}{" "}
                 <a href="#empresa" className="sub">
-                  ↗ {company.name}
+                  ↗ {company.name} · dia {withdrawDay(company)}
                 </a>
               </span>
               <span className="m-value computed-value">{num.format(c?.values[w.id] ?? 0)}</span>
@@ -260,7 +261,7 @@ export default function Cashflow({ snap }: { snap: Snapshot }) {
                 <td className="name">
                   {w.name}{" "}
                   <a href="#empresa" className="sub">
-                    ↗ {company.name}
+                    ↗ {company.name} · dia {withdrawDay(company)}
                   </a>
                 </td>
                 <td className="base">{num.format(fromCompanyBase.perLine[w.id] ?? 0)}</td>

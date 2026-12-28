@@ -1,6 +1,11 @@
 import { companyEnabled, computeCompany, type CompanyMonth } from "./company";
 import { uid } from "./seed";
-import type { Account, AppState, FlowLine, LineReceipt, MonthKey, Movement, Payment, Transaction } from "./types";
+import type { Account, AppState, CompanyState, FlowLine, LineReceipt, MonthKey, Movement, Payment, Transaction } from "./types";
+
+/** Dia padrão em que o faturamento entra na PJ e em que pró-labore e lucro vão para a conta pessoal. */
+export const COMPANY_DAY = 28;
+export const receiveDay = (c: CompanyState) => c.receiveDay ?? COMPANY_DAY;
+export const withdrawDay = (c: CompanyState) => c.withdrawDay ?? COMPANY_DAY;
 
 /*
  * Movimentos reais das contas. O usuário informa quanto tem na conta agora ("saldo") e, a partir daí,
@@ -80,8 +85,13 @@ export type Reconcile =
  * Atualiza o saldo com o valor real do extrato. Se for diferente do calculado, a diferença vira um gasto
  * não lançado (com categoria, entra em Lançamentos) ou um ajuste.
  */
-export function reconcile(state: AppState, account: Account, real: number, how: Reconcile, now = new Date()): AppState {
-  const cur = balanceOf(state, account).value;
+export function reconcile(state: AppState, account: Account, real: number, how: Reconcile, now = new Date(), current?: number | null): AppState {
+  let cur = balanceOf(state, account).value;
+  // Sem saldo informado ainda: parte do saldo calculado pelo app (current), se houver.
+  if (cur === null && current !== undefined && current !== null) {
+    state = setBalance(state, account, current, now);
+    cur = current;
+  }
   if (cur === null) return setBalance(state, account, real, now);
   const diff = round(real - cur);
   if (!diff) return state;
@@ -172,7 +182,7 @@ export function receivablesForMonth(state: AppState, month: MonthKey, company?: 
       amount,
       account,
       category: l.category,
-      day: r?.day ?? DEFAULT_RECEIVE_DAY,
+      day: r?.day ?? (account === "pj" ? receiveDay(state.company) : DEFAULT_RECEIVE_DAY),
       received: r?.received.includes(month) ?? false,
       payment,
     });
@@ -266,15 +276,48 @@ export function suggestedTransfer(state: AppState, month: MonthKey, company: Com
 }
 
 /** Transfere da PJ para a conta pessoal (pró-labore + lucro): sai do caixa da PJ e entra como receita pessoal. */
-export function transfer(state: AppState, amount: number, now = new Date()): AppState {
+export function transfer(state: AppState, amount: number, now = new Date(), line?: { id: string; name: string }): AppState {
   amount = round(Math.abs(amount));
   const id = uid("tr");
   const ref = `transfer:${id}`;
-  const description = "Pró-labore + lucro (PJ → pessoal)";
+  const description = line ? `${line.name} (PJ → pessoal)` : "Pró-labore + lucro (PJ → pessoal)";
   const tx: Transaction = { id: uid("t"), date: today(now), description, amount, category: "Renda", account: "Conta corrente", source: "manual", externalId: ref };
   return addMovements(
     addTx(state, tx),
-    newMovement({ account: "pj", kind: "transferencia", amount: -amount, description, ref }, now),
-    newMovement({ account: "pessoal", kind: "transferencia", amount, description, ref, transactionId: tx.id, category: "Renda" }, now),
+    newMovement({ account: "pj", kind: "transferencia", amount: -amount, description, ref, lineId: line?.id }, now),
+    newMovement({ account: "pessoal", kind: "transferencia", amount, description, ref, transactionId: tx.id, category: "Renda", lineId: line?.id }, now),
   );
+}
+
+export interface Withdrawal {
+  lineId: string;
+  name: string;
+  /** Previsto no mês pelo fluxo da empresa. */
+  planned: number;
+  /** Já transferido. */
+  done: number;
+  /** Ainda a transferir. */
+  left: number;
+}
+
+/**
+ * Retiradas do mês (pró-labore, lucro...), cada uma com o que já foi transferido. Transferências sem linha
+ * (de versões anteriores) abatem as retiradas na ordem em que aparecem.
+ */
+export function withdrawalsForMonth(state: AppState, month: MonthKey, company: CompanyMonth[]): Withdrawal[] {
+  if (!companyEnabled(state.company)) return [];
+  const cm = company.find((c) => c.month === month);
+  const ms = (state.movements ?? []).filter((m) => m.kind === "transferencia" && m.account === "pessoal" && m.date.startsWith(month));
+  let loose = round(ms.filter((m) => !m.lineId).reduce((a, m) => a + m.amount, 0));
+  return state.company.lines
+    .filter((l) => l.group === "retirada")
+    .map((l) => {
+      const planned = round(cm?.values[l.id] ?? 0);
+      let done = round(ms.filter((m) => m.lineId === l.id).reduce((a, m) => a + m.amount, 0));
+      const fromLoose = Math.min(loose, Math.max(0, planned - done));
+      loose = round(loose - fromLoose);
+      done = round(done + fromLoose);
+      return { lineId: l.id, name: l.name, planned, done, left: Math.max(0, round(planned - done)) };
+    })
+    .filter((w) => w.planned > 0 || w.done > 0);
 }

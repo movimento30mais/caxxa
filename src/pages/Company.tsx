@@ -9,6 +9,7 @@ import { parseAmount } from "../lib/parse";
 import { useStore } from "../lib/store";
 import { useMobile } from "../lib/useMobile";
 import type { CompanyGroup, CompanyLine } from "../lib/types";
+import { COMPANY_DAY, receiveDay, withdrawDay } from "../lib/ledger";
 
 const SECTIONS: Record<CompanyGroup, SectionMeta> = {
   faturamento: { title: "Faturamento", hint: "notas emitidas / recebimentos da PJ", category: "Renda" },
@@ -155,6 +156,43 @@ export default function Company({ snap }: { snap: Snapshot }) {
                 }}
               />
             </label>
+            <div className="row">
+              <label className="field" style={{ flex: 1 }}>
+                Dia em que o faturamento entra
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  inputMode="numeric"
+                  key={`r${receiveDay(company)}`}
+                  defaultValue={receiveDay(company)}
+                  aria-label="Dia do faturamento"
+                  onBlur={(e) => {
+                    const d = Math.min(31, Math.max(1, Number(e.target.value) || COMPANY_DAY));
+                    if (d !== receiveDay(company)) setCompany((c) => ({ ...c, receiveDay: d }));
+                  }}
+                />
+              </label>
+              <label className="field" style={{ flex: 1 }}>
+                Dia do pró-labore e lucro
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  inputMode="numeric"
+                  key={`w${withdrawDay(company)}`}
+                  defaultValue={withdrawDay(company)}
+                  aria-label="Dia das retiradas"
+                  onBlur={(e) => {
+                    const d = Math.min(31, Math.max(1, Number(e.target.value) || COMPANY_DAY));
+                    if (d !== withdrawDay(company)) setCompany((c) => ({ ...c, withdrawDay: d }));
+                  }}
+                />
+              </label>
+            </div>
+            <p className="sub">
+              Na tela Hoje, o faturamento entra no caixa da PJ e as retiradas vão para a conta pessoal nesses dias.
+            </p>
             <p className="sub">
               Mês inicial e horizonte são os mesmos do fluxo pessoal ({monthLabel(settings.startMonth)}, {settings.months} meses).
             </p>
