@@ -1,13 +1,13 @@
-import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { importCashflowXlsx } from "../server/importXlsx";
 import { computeCashflow, plannedByCategory } from "../src/lib/cashflow";
 import { companyBase, computeCompany } from "../src/lib/company";
+import { makeXlsx, type TestCell } from "./makeXlsx";
 
 /** Monta uma planilha no layout da aba "Fluxo de Caixa (2)" (coluna Base e meses fora de ordem, como na original). */
-async function sampleWorkbook() {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Fluxo de Caixa (2)");
+function sampleWorkbook() {
+  const rows: TestCell[][] = [];
+  const ws = { addRow: (row: TestCell[]) => rows.push(row) };
   const months = [new Date(Date.UTC(2027, 0, 1)), new Date(Date.UTC(2026, 10, 1)), new Date(Date.UTC(2026, 11, 1))];
   ws.addRow(["", "Base", ...months]);
   ws.addRow(["Saldo Inicial", null, { formula: "D26" }, 1000, { formula: "C26" }]); // 2
@@ -29,12 +29,12 @@ async function sampleWorkbook() {
   ws.addRow(["Contabilidade", -100, -100, -100, -100]); // 23
   ws.addRow([]);
   ws.addRow(["Previdência", null, { formula: "E25*(1+0.5%)", result: 2010.01 }, 2000, { formula: "D25*(1+0.5%)", result: 2010 }]); // 25
-  return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+  return makeXlsx("Fluxo de Caixa (2)", rows);
 }
 
 describe("importCashflowXlsx", () => {
   it("lê meses, blocos, despesas da empresa e investimentos", async () => {
-    const r = await importCashflowXlsx(await sampleWorkbook());
+    const r = await importCashflowXlsx(sampleWorkbook());
     expect(r.settings).toEqual({ startMonth: "2026-11", months: 3, openingBalance: 1000, sweep: true });
     const byName = Object.fromEntries(r.lines.map((l) => [l.name, l]));
     expect(byName["Cartão Itau"].group).toBe("pessoal");
@@ -63,7 +63,7 @@ describe("importCashflowXlsx", () => {
   });
 
   it("lê a coluna Base como orçamento mensal", async () => {
-    const r = await importCashflowXlsx(await sampleWorkbook());
+    const r = await importCashflowXlsx(sampleWorkbook());
     const byName = Object.fromEntries(r.lines.map((l) => [l.name, l]));
     const pj = Object.fromEntries(r.company.lines.map((l) => [l.name, l]));
     expect(byName["Cartão Itau"].base).toBe(-2000);
