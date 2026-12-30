@@ -56,6 +56,11 @@ describe("parseAmount", () => {
     ["=-2337,5-780", -3117.5],
     ["-400*4", -1600],
     ["", 0],
+    ["1.500", 1500],
+    ["-90.000", -90000],
+    ["1.234.567", 1234567],
+    ["12.50", 12.5],
+    ["0.005*1000", 5],
   ])("%s → %s", (raw, v) => expect(parseAmount(raw)).toBe(v));
   it("rejeita texto arbitrário", () => {
     expect(parseAmount("alert(1)")).toBeNull();

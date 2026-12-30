@@ -91,7 +91,7 @@ export interface Goal {
   icon?: string;
   /**
    * "patrimonio": o valor guardado vem do fluxo (investimentos + previdência, com rendimentos); "desafio": vem dos depósitos
-   * marcados no Desafio dos R$ 90 mil; senão, é lançado à mão.
+   * marcados no Desafio; senão, é lançado à mão.
    */
   kind?: "manual" | "patrimonio" | "desafio";
   /** Meta de patrimônio: soma a previdência (padrão: sim). O saldo em conta corrente não entra. */
@@ -184,6 +184,26 @@ export interface BankConnection {
   lastSync?: string;
 }
 
+export type ChallengeFrequency = "diaria" | "semanal" | "quinzenal" | "mensal";
+
+export interface ChallengePlan {
+  /** Nome escolhido (senão, "Desafio dos R$ ..."). */
+  name?: string;
+  /** Meta em reais. */
+  target: number;
+  /** Soma dos valores da tabela atual: o que faltava guardar quando ela foi montada. */
+  tableTotal: number;
+  /** Quantidade de valores na tabela (par). */
+  cells: number;
+  start: string; // AAAA-MM-DD
+  deadline: string; // AAAA-MM-DD
+  frequency: ChallengeFrequency;
+  /** Guardado em tabelas anteriores, por mês. */
+  previous?: Record<MonthKey, number>;
+  /** Quantos depósitos foram feitos em tabelas anteriores. */
+  previousCount?: number;
+}
+
 export interface AppState {
   version: 1;
   settings: CashflowSettings;
@@ -205,8 +225,10 @@ export interface AppState {
   movements?: Movement[];
   /** Recebimentos das receitas do fluxo, por id da linha. */
   receipts?: Record<string, LineReceipt>;
-  /** Desafio dos R$ 90 mil: posição na tabela (0 a 599) → data do depósito (AAAA-MM-DD). */
+  /** Desafio de depósitos: posição na tabela → data do depósito (AAAA-MM-DD). */
   challenge?: Record<string, string>;
+  /** Configuração do desafio. Sem ela, vale o plano original dos R$ 90 mil. */
+  challengePlan?: ChallengePlan;
 }
 
 /** Fechamento de um mês: saldos reais informados e o que estava previsto. */
