@@ -15,7 +15,7 @@ await build({
   platform: "node",
   target: "node22",
   format: "esm",
-  // Dependências CommonJS (express, exceljs) precisam de require dentro do bundle ESM.
+  // Dependências CommonJS (express) precisam de require dentro do bundle ESM.
   banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
   minify: true,
   logLevel: "warning",

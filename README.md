@@ -126,7 +126,8 @@ src/lib/cashflow.ts   motor do fluxo de caixa (lógica da planilha)
 src/lib/analytics.ts  previsão de gastos, alertas, metas, recomendações locais, resumo para a IA
 src/lib/store.tsx     estado do app, salvo no localStorage do navegador
 src/pages/*           telas
-server/importXlsx.ts  leitura da planilha .xlsx (exceljs)
+server/importXlsx.ts  importação da planilha de fluxo de caixa
+server/xlsx.ts        leitor de .xlsx próprio, com limites de tamanho (sem dependências)
 server/ai.ts          recomendações via Claude (Anthropic SDK)
 server/openfinance.ts Pluggy / sandbox
 ```
