@@ -412,3 +412,8 @@ label.radio { display: flex; align-items: center; gap: 8px; font-size: 13px; cur
   .challenge-cell { height: 38px; font-size: 12px; }
   .challenge-undo { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
+.challenge-form { margin-bottom: 16px; border-color: var(--accent); }
+.challenge-grid.wide { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .challenge-grid.wide { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

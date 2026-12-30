@@ -22,7 +22,7 @@ const PAGES = [
   { id: "empresa", label: "Empresa", icon: "▣" },
   { id: "lancamentos", label: "Lançamentos", icon: "≡", short: "Lançar" },
   { id: "metas", label: "Metas", icon: "◎" },
-  { id: "desafio", label: "Desafio 90 mil", icon: "✓" },
+  { id: "desafio", label: "Desafio", icon: "✓" },
   { id: "contas", label: "Contas a pagar", icon: "◷" },
   { id: "openfinance", label: "Open Finance", icon: "⇄" },
   { id: "ia", label: "Assistente IA", icon: "✦" },

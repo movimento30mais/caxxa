@@ -1,6 +1,6 @@
 import { computeCashflow, plannedByCategory, type MonthResult } from "./cashflow";
 import { billsForMonth, paidTotals, type PaidTotals } from "./bills";
-import { challengeProgress } from "./challenge";
+import { challengePlan, challengeProgress, planName } from "./challenge";
 import { goalProgress, type GoalProgress } from "./goals";
 import { companyEnabled, computeCompany, type CompanyMonth } from "./company";
 import { addMonths, currentMonth, fmt0, monthLabel, monthOf } from "./months";
@@ -110,9 +110,10 @@ export { goalMonthly } from "./goals";
 export const goalsProgress = (state: AppState, snap: Snapshot) =>
   state.goals.map((g): { goal: Goal } & GoalProgress => {
     if (g.kind === "desafio") {
+      const plan = challengePlan(state);
       const [y, m] = snap.month.split("-").map(Number);
-      const { saved, monthly } = challengeProgress(state.challenge ?? {}, new Date(y, m - 1, 1));
-      return { goal: g, saved, monthly };
+      const { saved, monthly } = challengeProgress(state.challenge ?? {}, plan, new Date(y, m - 1, 1));
+      return { goal: { ...g, name: planName(plan), target: plan.target, deadline: plan.deadline.slice(0, 7) }, saved, monthly };
     }
     return { goal: g, ...goalProgress(g, snap.month, snap.flow, state.settings, state.investments) };
   });
@@ -274,7 +275,7 @@ export function aiPayload(state: AppState, snap: Snapshot) {
     previsaoLocal: snap.forecast.map((f) => ({ categoria: f.category, previsto: Math.round(f.previsto), tendenciaMensal: Math.round(f.tendencia) })),
     metas: goalsProgress(state, snap).map((p) => ({
       nome: p.goal.name,
-      tipo: p.goal.kind === "patrimonio" ? "patrimônio (investimentos do fluxo, com rendimentos)" : p.goal.kind === "desafio" ? "desafio de depósitos (600 valores marcados um a um)" : "valor guardado à mão",
+      tipo: p.goal.kind === "patrimonio" ? "patrimônio (investimentos do fluxo, com rendimentos)" : p.goal.kind === "desafio" ? "desafio de depósitos (valores marcados numa tabela)" : "valor guardado à mão",
       alvo: p.goal.target,
       guardado: Math.round(p.saved),
       prazo: p.goal.deadline,
