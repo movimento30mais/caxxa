@@ -10,6 +10,7 @@ import Cashflow from "./pages/Cashflow";
 import Company from "./pages/Company";
 import Transactions from "./pages/Transactions";
 import Goals from "./pages/Goals";
+import Challenge from "./pages/Challenge";
 import Bills, { useBillNotifications } from "./pages/Bills";
 import OpenFinance from "./pages/OpenFinance";
 import Assistant from "./pages/Assistant";
@@ -21,6 +22,7 @@ const PAGES = [
   { id: "empresa", label: "Empresa", icon: "▣" },
   { id: "lancamentos", label: "Lançamentos", icon: "≡", short: "Lançar" },
   { id: "metas", label: "Metas", icon: "◎" },
+  { id: "desafio", label: "Desafio 90 mil", icon: "✓" },
   { id: "contas", label: "Contas a pagar", icon: "◷" },
   { id: "openfinance", label: "Open Finance", icon: "⇄" },
   { id: "ia", label: "Assistente IA", icon: "✦" },
@@ -166,6 +168,7 @@ export default function App({ session, onLogout }: { session: Session; onLogout:
         {page === "empresa" && <Company snap={snap} />}
         {page === "lancamentos" && <Transactions snap={snap} />}
         {page === "metas" && <Goals snap={snap} />}
+        {page === "desafio" && <Challenge />}
         {page === "contas" && <Bills snap={snap} />}
         {page === "openfinance" && <OpenFinance status={status} />}
         {page === "ia" && <Assistant snap={snap} status={status} />}
