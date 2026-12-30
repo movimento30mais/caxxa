@@ -1,6 +1,7 @@
 import { computeCashflow, plannedByCategory, type MonthResult } from "./cashflow";
 import { billsForMonth, paidTotals, type PaidTotals } from "./bills";
-import { goalProgress } from "./goals";
+import { challengeProgress } from "./challenge";
+import { goalProgress, type GoalProgress } from "./goals";
 import { companyEnabled, computeCompany, type CompanyMonth } from "./company";
 import { addMonths, currentMonth, fmt0, monthLabel, monthOf } from "./months";
 import type { AppState, Bill, Goal, MonthKey, Transaction } from "./types";
@@ -107,7 +108,14 @@ export { goalMonthly } from "./goals";
 
 /** Progresso de cada meta (as de patrimônio leem o fluxo). */
 export const goalsProgress = (state: AppState, snap: Snapshot) =>
-  state.goals.map((g) => ({ goal: g, ...goalProgress(g, snap.month, snap.flow, state.settings, state.investments) }));
+  state.goals.map((g): { goal: Goal } & GoalProgress => {
+    if (g.kind === "desafio") {
+      const [y, m] = snap.month.split("-").map(Number);
+      const { saved, monthly } = challengeProgress(state.challenge ?? {}, new Date(y, m - 1, 1));
+      return { goal: g, saved, monthly };
+    }
+    return { goal: g, ...goalProgress(g, snap.month, snap.flow, state.settings, state.investments) };
+  });
 
 export interface Insight {
   titulo: string;
@@ -266,7 +274,7 @@ export function aiPayload(state: AppState, snap: Snapshot) {
     previsaoLocal: snap.forecast.map((f) => ({ categoria: f.category, previsto: Math.round(f.previsto), tendenciaMensal: Math.round(f.tendencia) })),
     metas: goalsProgress(state, snap).map((p) => ({
       nome: p.goal.name,
-      tipo: p.goal.kind === "patrimonio" ? "patrimônio (investimentos do fluxo, com rendimentos)" : "valor guardado à mão",
+      tipo: p.goal.kind === "patrimonio" ? "patrimônio (investimentos do fluxo, com rendimentos)" : p.goal.kind === "desafio" ? "desafio de depósitos (600 valores marcados um a um)" : "valor guardado à mão",
       alvo: p.goal.target,
       guardado: Math.round(p.saved),
       prazo: p.goal.deadline,

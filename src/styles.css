@@ -170,7 +170,7 @@ table.flow tr.linked td { color: var(--text-2); font-style: italic; }
 table.flow tr.linked a { font-style: normal; color: var(--accent); text-decoration: none; margin-left: 4px; }
 .inline-opt { gap: 3px !important; font-size: 11px; color: var(--muted); flex-wrap: nowrap !important; }
 .inline-opt input.pct { width: 52px; font-size: 11px; padding: 1px 4px; border-radius: 6px; text-align: right; }
-a.btn { text-decoration: none; color: inherit; display: inline-block; }
+a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
 .line-actions { opacity: 0; display: inline-flex; gap: 2px; }
 tr:hover .line-actions, .line-actions:focus-within { opacity: 1; }
 
@@ -396,4 +396,19 @@ label.radio { display: flex; align-items: center; gap: 8px; font-size: 13px; cur
   .agenda-after { flex: 1; min-width: 0; }
   .agenda-btn-space { display: none; }
   .quick-spend > * { flex-basis: 100% !important; }
+}
+
+/* ---------- Desafio dos R$ 90 mil ---------- */
+.challenge-next { margin: 16px 0; }
+.challenge-hint { margin: 12px 0; font-size: 13px; color: var(--text-2); }
+.challenge-grid { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; margin-bottom: 20px; }
+.challenge-cell { height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; font-size: 13px; touch-action: manipulation; }
+.challenge-cell:hover { border-color: var(--accent); }
+.challenge-cell.done { background: var(--good-bg); border-color: var(--good); color: var(--good); font-weight: 700; text-decoration: line-through; }
+.challenge-undo { position: sticky; bottom: 16px; z-index: 10; display: flex; align-items: center; gap: 8px; margin: 16px auto 0; padding: 8px 10px 8px 14px; max-width: 460px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: 13px; }
+.challenge-undo span { flex: 1; }
+@media (max-width: 760px) {
+  .challenge-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; }
+  .challenge-cell { height: 38px; font-size: 12px; }
+  .challenge-undo { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }

@@ -76,6 +76,7 @@ export default function Goals({ snap }: { snap: Snapshot }) {
                 </h2>
                 <span className="row" style={{ gap: 4 }}>
                   {auto && <span className="chip neutral">do fluxo</span>}
+                  {g.kind === "desafio" && <span className="chip neutral">do desafio</span>}
                   <button
                     className="btn ghost small"
                     title="Excluir"
@@ -137,9 +138,15 @@ export default function Goals({ snap }: { snap: Snapshot }) {
               ) : (
                 <div className="row" style={{ justifyContent: "space-between" }}>
                   <span className="sub">{done >= 100 ? "Meta atingida! 🎉" : `${fmt0(monthly)}/mês até ${monthLabel(g.deadline)}`}</span>
-                  <button className="btn small" onClick={() => contribute(g.id)}>
-                    Aportar
-                  </button>
+                  {g.kind === "desafio" ? (
+                    <a className="btn small" href="#desafio">
+                      Marcar depósito
+                    </a>
+                  ) : (
+                    <button className="btn small" onClick={() => contribute(g.id)}>
+                      Aportar
+                    </button>
+                  )}
                 </div>
               )}
             </div>

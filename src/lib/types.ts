@@ -89,8 +89,11 @@ export interface Goal {
   saved: number;
   deadline: string; // AAAA-MM
   icon?: string;
-  /** "patrimonio": o valor guardado vem do fluxo (investimentos + previdência, com rendimentos); senão, é lançado à mão. */
-  kind?: "manual" | "patrimonio";
+  /**
+   * "patrimonio": o valor guardado vem do fluxo (investimentos + previdência, com rendimentos); "desafio": vem dos depósitos
+   * marcados no Desafio dos R$ 90 mil; senão, é lançado à mão.
+   */
+  kind?: "manual" | "patrimonio" | "desafio";
   /** Meta de patrimônio: soma a previdência (padrão: sim). O saldo em conta corrente não entra. */
   includePrevidencia?: boolean;
 }
@@ -202,6 +205,8 @@ export interface AppState {
   movements?: Movement[];
   /** Recebimentos das receitas do fluxo, por id da linha. */
   receipts?: Record<string, LineReceipt>;
+  /** Desafio dos R$ 90 mil: posição na tabela (0 a 599) → data do depósito (AAAA-MM-DD). */
+  challenge?: Record<string, string>;
 }
 
 /** Fechamento de um mês: saldos reais informados e o que estava previsto. */
